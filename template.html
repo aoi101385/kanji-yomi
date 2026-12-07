@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>かんじ よみかたちょう</title>
+<meta name="claude:search" content="小学校1年生から6年生までの漢字1026字の読み方を練習する子ども向けアプリ。カードで覚える、4択クイズ、間違えた字の復習ができる。漢字練習帳のような見た目。">
+<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* 漢字練習帳: ますめの中に大きな字、下に大きなボタン。1列レイアウト */
+:root{
+  --paper:#f4f8f3; --card:#ffffff; --ink:#1f2a2e; --soft:#5d6c70;
+  --line:#b9d4bd; --board:#2f6f4e; --on-board:#ffffff; --shu:#d9482b; --star:#e3a008;
+  --kyokasho:'Klee One','UD Digi Kyokasho N-R','UD デジタル 教科書体 N-R',serif;
+  --maru:'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark; --paper:#14201b; --card:#1d2c25; --ink:#eef5ef; --soft:#a9bcb1;
+  --line:#3d5a4a; --board:#8fd0a8; --on-board:#10201a; --shu:#ff8266; --star:#ffd15c;
+}}
+:root[data-theme="dark"]{
+  color-scheme:dark; --paper:#14201b; --card:#1d2c25; --ink:#eef5ef; --soft:#a9bcb1;
+  --line:#3d5a4a; --board:#8fd0a8; --on-board:#10201a; --shu:#ff8266; --star:#ffd15c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--maru);font-weight:500}
+main{max-width:620px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.6rem;margin:0;text-align:center;text-wrap:balance}
+p{margin:0;text-align:center;color:var(--soft)}
+button{font:inherit;font-weight:700;color:var(--ink);background:var(--card);border:3px solid var(--line);border-radius:18px;padding:14px;min-height:64px;font-size:1.25rem;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid var(--star);outline-offset:2px}
+button:disabled{cursor:default;opacity:.55}
+button.primary{background:var(--board);border-color:var(--board);color:var(--on-board)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grade{min-height:104px;font-size:1.5rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.grade small{font-size:.9rem;color:var(--soft)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top button{min-height:48px;padding:8px 18px;font-size:1rem}
+.masu{align-self:center;width:min(100%,320px);aspect-ratio:1;background:var(--card);border:4px solid var(--board);position:relative;display:flex;align-items:center;justify-content:center;font-family:var(--kyokasho);font-weight:600;line-height:1}
+.masu::before,.masu::after{content:"";position:absolute;pointer-events:none}
+.masu::before{left:50%;top:0;bottom:0;border-left:2px dashed var(--line)}
+.masu::after{top:50%;left:0;right:0;border-top:2px dashed var(--line)}
+.masu span{position:relative;z-index:1;white-space:nowrap}
+.mark{position:absolute;inset:6%;z-index:2;display:flex;align-items:center;justify-content:center;color:var(--shu);font-size:260px;opacity:.75;pointer-events:none}
+.mark svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round}
+.info{background:var(--card);border-radius:18px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:6px}
+.big{font-size:2rem;font-weight:700}
+.word{font-family:var(--kyokasho);font-size:1.7rem}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.choices button{min-height:80px;font-size:1.35rem;overflow-wrap:anywhere}
+.choices button.ok{border-color:var(--shu);border-width:5px;opacity:1}
+.choices button.ng{text-decoration:line-through}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px}
+.list button{font-family:var(--kyokasho);font-size:1.8rem;min-height:56px;padding:2px;border-radius:10px}
+.stars{font-size:2.2rem;color:var(--star);text-align:center;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/*DATA*/
+const DB = {};
+for (const g in KANJI) DB[g] = KANJI[g].trim().split('\n').map(r => {
+  const [head, read, other, word, wread] = r.split(' ');
+  return { g:+g, k:head[0], head, read, other: other === '-' ? '' : other, word, wread };
+});
+const ALL = Object.values(DB).flat();
+const app = document.getElementById('app');
+const KEY = 'kanji-yomi-v1';
+let store = { weak:[] };
+try { store = Object.assign(store, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+let timer = 0;
+
+function el(tag, attrs = {}, ...kids){
+  const n = document.createElement(tag);
+  for (const [a, v] of Object.entries(attrs)) a === 'onclick' ? n.onclick = v : n.setAttribute(a, v);
+  n.append(...kids.filter(x => x !== null && x !== ''));
+  return n;
+}
+const btn = (label, fn, cls = '') => el('button', { type:'button', class:cls, onclick:fn }, label);
+function show(...nodes){ clearTimeout(timer); app.replaceChildren(...nodes.filter(Boolean)); scrollTo(0, 0); }
+const header = (back, label) => el('div', { class:'top' }, btn('← もどる', back), el('p', {}, label));
+function masu(text){
+  const len = [...text].length;
+  return el('div', { class:'masu' }, el('span', { style:`font-size:${len === 1 ? 200 : Math.min(150, 270 / len)}px` }, text));
+}
+function shuffle(a){
+  a = [...a];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function home(){
+  const weak = store.weak.length;
+  show(
+    el('h1', {}, 'かんじ よみかたちょう'),
+    el('p', {}, 'なんねんせいの かんじを やる？'),
+    el('div', { class:'grid' }, ...Object.keys(DB).map(g =>
+      el('button', { type:'button', class:'grade', onclick:() => menu(g) }, `${g}ねんせい`, el('small', {}, `${DB[g].length}じ`)))),
+    weak ? btn(`にがてな かんじ（${weak}じ）`, () => quiz(ALL.filter(x => store.weak.includes(x.k)), home, 'にがて'), 'primary') : null
+  );
+}
+function menu(g){
+  show(
+    header(home, `${g}ねんせい`),
+    el('h1', {}, 'なにを する？'),
+    btn('おぼえる（カード）', () => card(DB[g], 0, () => menu(g))),
+    btn('クイズ（10もん）', () => quiz(DB[g], () => menu(g), `${g}ねんせい`), 'primary'),
+    btn('かんじを えらぶ', () => list(g))
+  );
+}
+function list(g){
+  show(
+    header(() => menu(g), `${g}ねんせい`),
+    el('div', { class:'list' }, ...DB[g].map((x, i) => btn(x.k, () => card(DB[g], i, () => list(g)))))
+  );
+}
+function card(items, i, back){
+  const x = items[i];
+  const move = d => card(items, (i + d + items.length) % items.length, back);
+  show(
+    header(back, `${i + 1} / ${items.length}`),
+    masu(x.head),
+    el('div', { class:'info' },
+      el('div', { class:'big' }, x.read),
+      x.other ? el('p', {}, `ほかの よみかた：${x.other}`) : null,
+      el('div', { class:'word' }, `${x.word}（${x.wread}）`)),
+    el('div', { class:'grid' }, btn('まえ', () => move(-1)), btn('つぎ', () => move(1), 'primary'))
+  );
+}
+const hira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96));
+function choicesFor(x){
+  const banned = new Set([x.read, ...hira(x.other).split('・')]);
+  // 送りがなが答えのヒントにならないよう、終わりの音が同じ読みを先に選ぶ
+  const tail = x.head.slice(1).slice(-1);
+  const pool = shuffle(DB[x.g]).filter(y => !banned.has(y.read));
+  pool.sort((a, b) => tail
+    ? Number(b.read.endsWith(tail)) - Number(a.read.endsWith(tail))
+    : Number(a.head.length > 1) - Number(b.head.length > 1));
+  const wrong = [...new Set(pool.map(y => y.read))].slice(0, 3);
+  return shuffle([x.read, ...wrong]);
+}
+function quiz(items, back, label){
+  const qs = shuffle(items).slice(0, 10);
+  let n = 0, score = 0;
+  function ask(){
+    const x = qs[n];
+    let missed = false;
+    const box = masu(x.head);
+    const msg = el('p', { 'aria-live':'polite' }, 'よみかたは どれ？');
+    const next = btn('つぎへ', () => { n++; n < qs.length ? ask() : result(); }, 'primary');
+    next.hidden = true;
+    const choices = el('div', { class:'choices' });
+    for (const c of choicesFor(x)) {
+      const b = btn(c, () => {
+        if (c !== x.read) {
+          missed = true; b.disabled = true; b.classList.add('ng');
+          msg.textContent = 'おしい！ もういちど';
+          if (!store.weak.includes(x.k)) { store.weak.push(x.k); save(); }
+          return;
+        }
+        [...choices.children].forEach(o => o.disabled = true);
+        b.classList.add('ok');
+        const mark = el('div', { class:'mark' });
+        mark.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/></svg>';
+        box.append(mark);
+        if (!missed) { score++; store.weak = store.weak.filter(k => k !== x.k); save(); }
+        msg.textContent = `せいかい！ ${x.word}（${x.wread}）`;
+        next.hidden = false;
+      });
+      choices.append(b);
+    }
+    show(header(back, `${label}　${n + 1} / ${qs.length}`), box, msg, choices, next);
+  }
+  function result(){
+    show(
+      el('h1', {}, score === qs.length ? 'はなまる！ ぜんぶ せいかい' : 'よく がんばりました'),
+      el('div', { class:'stars', 'aria-hidden':'true' }, '★'.repeat(score)),
+      el('p', {}, `1かいで せいかい：${score} / ${qs.length}`),
+      btn('もういちど', () => {
+        const rest = label === 'にがて' ? ALL.filter(x => store.weak.includes(x.k)) : items;
+        rest.length ? quiz(rest, back, label) : home();
+      }, 'primary'),
+      btn('おわる', home)
+    );
+  }
+  ask();
+}
+home();
+</script>
+</body>
+</html>
